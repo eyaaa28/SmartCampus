@@ -1,0 +1,20 @@
+Dans SmartCampus.Web\Program.cs :
+
+1. Tout en haut, ajoutez :
+   using SmartCampus.Web.Services;
+
+2. Juste en dessous du bloc
+   builder.Services.AddRazorComponents()
+       .AddInteractiveServerComponents();
+   ajoutez :
+   builder.Services.AddSmartCampusWeb(builder.Configuration);
+
+Dans SmartCampus.Web\Components\App.razor, remplacez :
+   <HeadOutlet />
+par
+   <HeadOutlet @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+
+et remplacez :
+   <Routes />
+par
+   <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />

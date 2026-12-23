@@ -1,0 +1,90 @@
+@page "/my-reports"
+@inject ApiClient Api
+
+<PageTitle>Mes signalements</PageTitle>
+
+<RequireLogin>
+    <h1 class="h3 mb-3">Mes signalements</h1>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    @if (_loading)
+    {
+        <p class="text-muted">Chargement…</p>
+    }
+    else if (_reports.Count == 0)
+    {
+        <p class="text-muted">Vous n'avez encore envoyé aucun signalement. Rendez-vous dans <a href="spaces">Espaces</a> pour en créer un.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Espace</th>
+                        <th>Niveau</th>
+                        <th>Personnes</th>
+                        <th>Commentaire</th>
+                        <th>Statut</th>
+                        <th>Motif du responsable</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var report in _reports)
+                    {
+                        <tr>
+                            <td>@report.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@SpaceName(report.SpaceId)</td>
+                            <td><span class="badge @UiLabels.LevelBadge(report.ReportedLevel)">@UiLabels.LevelLabel(report.ReportedLevel)</span></td>
+                            <td>@(report.ReportedCount?.ToString() ?? "—")</td>
+                            <td>@report.Comment</td>
+                            <td><span class="badge @UiLabels.ReportStatusBadge(report.Status)">@UiLabels.ReportStatusLabel(report.Status)</span></td>
+                            <td>@report.ReviewNote</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</RequireLogin>
+
+@code {
+    private List<CrowdReportDto> _reports = [];
+    private Dictionary<string, string> _spaceNames = new();
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Api.IsSignedInAsync())
+            return;
+
+        try
+        {
+            _reports = await Api.GetMyReportsAsync(new ReportFilter { PageSize = 100 });
+
+            var spaces = await Api.SearchSpacesAsync(new SpaceFilter { PageSize = 200 });
+            _spaceNames = spaces.ToDictionary(s => s.Id, s => s.Name);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string SpaceName(string spaceId) =>
+        _spaceNames.TryGetValue(spaceId, out var name) ? name : "Espace supprimé";
+}

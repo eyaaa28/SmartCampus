@@ -1,0 +1,11 @@
+@SmartCampus.Api_HostAddress = http://localhost:5139
+
+GET {{SmartCampus.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{SmartCampus.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

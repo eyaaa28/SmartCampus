@@ -1,0 +1,11 @@
+@inject NavigationManager Nav
+
+<p class="text-muted">Redirection vers la page de connexion…</p>
+
+@code {
+    protected override void OnInitialized()
+    {
+        var returnUrl = Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri));
+        Nav.NavigateTo($"login?returnUrl={returnUrl}");
+    }
+}

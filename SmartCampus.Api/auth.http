@@ -1,0 +1,25 @@
+@host = https://localhost:7006
+
+### 1. Inscription
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Etudiant Test",
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+### 2. Connexion
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+### 3. Mon profil
+GET {{host}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.token}}

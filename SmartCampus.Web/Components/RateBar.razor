@@ -1,0 +1,20 @@
+@using System.Globalization
+
+<div class="progress" style="min-width: 8rem; height: 1.25rem;">
+    <div class="progress-bar @ColorClass" role="progressbar" style="width: @Width%">@Rate.ToString("0.#") %</div>
+</div>
+
+@code {
+    /// <summary>Taux d'occupation en pourcentage (0 à 100).</summary>
+    [Parameter] public double Rate { get; set; }
+
+    private string Width => Math.Clamp(Rate, 0, 100).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private string ColorClass => Rate switch
+    {
+        < 35 => "bg-success",
+        < 65 => "bg-warning text-dark",
+        < 90 => "bg-danger",
+        _ => "bg-dark"
+    };
+}

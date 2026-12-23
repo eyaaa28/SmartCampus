@@ -1,0 +1,261 @@
+@page "/spaces"
+@inject ApiClient Api
+
+<PageTitle>Espaces</PageTitle>
+
+<RequireLogin>
+    <h1 class="h3 mb-3">Espaces du campus</h1>
+
+    @if (_message is not null)
+    {
+        <div class="alert alert-success alert-dismissible">
+            @_message
+            <button type="button" class="btn-close" @onclick="() => _message = null"></button>
+        </div>
+    }
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    <EditForm Model="_filter" OnSubmit="SearchAsync" class="row g-2 mb-4">
+        <div class="col-md-3">
+            <InputText class="form-control" placeholder="Nom ou code" @bind-Value="_filter.Text" />
+        </div>
+        <div class="col-md-3">
+            <InputSelect class="form-select" @bind-Value="_filter.BuildingId">
+                <option value="">Tous les bâtiments</option>
+                @foreach (var building in _buildings)
+                {
+                    <option value="@building.Id">@building.Name</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-md-3">
+            <InputSelect class="form-select" @bind-Value="_filter.Type">
+                <option value="">Tous les types</option>
+                @foreach (var type in Enum.GetValues<SpaceType>())
+                {
+                    <option value="@type">@UiLabels.TypeLabel(type)</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="col-md-2">
+            <InputNumber class="form-control" placeholder="Places min." @bind-Value="_filter.MinCapacity" />
+        </div>
+        <div class="col-md-1 d-grid">
+            <button class="btn btn-primary" type="submit">OK</button>
+        </div>
+    </EditForm>
+
+    @if (_loading)
+    {
+        <p class="text-muted">Chargement des espaces…</p>
+    }
+    else if (_spaces.Count == 0)
+    {
+        <p class="text-muted">Aucun espace ne correspond à votre recherche.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Espace</th>
+                        <th>Bâtiment</th>
+                        <th>Type</th>
+                        <th>Étage</th>
+                        <th>Places</th>
+                        <th>État</th>
+                        <th>Affluence actuelle</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var space in _spaces)
+                    {
+                        <tr>
+                            <td><strong>@space.Name</strong><div class="small text-muted">@space.Code</div></td>
+                            <td>@BuildingName(space.BuildingId)</td>
+                            <td>@UiLabels.TypeLabel(space.Type)</td>
+                            <td>@space.Floor</td>
+                            <td>@space.Capacity</td>
+                            <td><span class="badge @UiLabels.SpaceStatusBadge(space.Status)">@UiLabels.SpaceStatusLabel(space.Status)</span></td>
+                            <td><OccupancyBadge Data="@OccupancyOf(space.Id)" /></td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-outline-secondary btn-sm me-1" href="spaces/@space.Id">Détails</a>
+                                <button class="btn btn-outline-primary btn-sm"
+                                        disabled="@(space.Status != SpaceStatus.Open)"
+                                        @onclick="() => StartReport(space)">
+                                    Signaler
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (_reportSpace is not null)
+    {
+        <div class="card mt-4">
+            <div class="card-header">Signaler l'affluence : <strong>@_reportSpace.Name</strong></div>
+            <div class="card-body">
+                @if (_formError is not null)
+                {
+                    <div class="alert alert-danger">@_formError</div>
+                }
+
+                <EditForm Model="_request" OnValidSubmit="SubmitReportAsync">
+                    <DataAnnotationsValidator />
+
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Niveau d'affluence</label>
+                            <InputSelect class="form-select" @bind-Value="_request.ReportedLevel">
+                                @foreach (var level in new[] { OccupancyLevel.Low, OccupancyLevel.Moderate, OccupancyLevel.High, OccupancyLevel.Full })
+                                {
+                                    <option value="@level">@UiLabels.LevelLabel(level)</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Nombre de personnes (facultatif)</label>
+                            <InputNumber class="form-control" @bind-Value="_request.ReportedCount" />
+                            <div class="form-text">Capacité de la salle : @_reportSpace.Capacity</div>
+                            <ValidationMessage For="() => _request.ReportedCount" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Commentaire (facultatif)</label>
+                            <InputText class="form-control" @bind-Value="_request.Comment" />
+                            <ValidationMessage For="() => _request.Comment" />
+                        </div>
+                    </div>
+
+                    <div class="mt-3">
+                        <button class="btn btn-primary me-2" type="submit" disabled="@_sending">Envoyer le signalement</button>
+                        <button class="btn btn-outline-secondary" type="button" @onclick="() => _reportSpace = null">Annuler</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+</RequireLogin>
+
+@code {
+    private List<SpaceDto> _spaces = [];
+    private List<BuildingDto> _buildings = [];
+    private readonly Dictionary<string, OccupancyDto> _occupancy = new();
+    private readonly SpaceFilter _filter = new() { PageSize = 100 };
+
+    private SpaceDto? _reportSpace;
+    private CrowdReportRequest _request = new();
+
+    private bool _loading = true;
+    private bool _sending;
+    private string? _error;
+    private string? _formError;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Api.IsSignedInAsync())
+            return;
+
+        try
+        {
+            _buildings = await Api.GetBuildingsAsync();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+        }
+
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _spaces = await Api.SearchSpacesAsync(_filter);
+            await Task.WhenAll(_spaces.Select(LoadOccupancyAsync));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadOccupancyAsync(SpaceDto space)
+    {
+        try
+        {
+            _occupancy[space.Id] = await Api.GetCurrentOccupancyAsync(space.Id);
+        }
+        catch (ApiException)
+        {
+            // l'affluence d'un espace ne doit pas bloquer toute la liste
+        }
+    }
+
+    private OccupancyDto? OccupancyOf(string spaceId) =>
+        _occupancy.TryGetValue(spaceId, out var occupancy) ? occupancy : null;
+
+    private string BuildingName(string buildingId) =>
+        _buildings.FirstOrDefault(b => b.Id == buildingId)?.Name ?? "—";
+
+    private void StartReport(SpaceDto space)
+    {
+        _reportSpace = space;
+        _formError = null;
+        _request = new CrowdReportRequest
+        {
+            SpaceId = space.Id,
+            ReportedLevel = OccupancyLevel.Moderate
+        };
+    }
+
+    private async Task SubmitReportAsync()
+    {
+        _sending = true;
+        _formError = null;
+
+        try
+        {
+            await Api.CreateReportAsync(_request);
+            _message = $"Merci ! Votre signalement pour « {_reportSpace?.Name} » a été envoyé et sera validé par un responsable.";
+            _reportSpace = null;
+        }
+        catch (ApiException ex)
+        {
+            _formError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _formError = "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+}

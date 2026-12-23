@@ -1,0 +1,234 @@
+@page "/moderation"
+@using SmartCampus.Core.Services
+@inject ApiClient Api
+
+<PageTitle>Modération</PageTitle>
+
+<RequireLogin Roles="Admin,CampusManager">
+    <h1 class="h3 mb-3">Modération des signalements</h1>
+
+    @if (_message is not null)
+    {
+        <div class="alert alert-success alert-dismissible">
+            @_message
+            <button type="button" class="btn-close" @onclick="() => _message = null"></button>
+        </div>
+    }
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    <div class="mb-3">
+        <select class="form-select w-auto" @bind="_status" @bind:after="LoadAsync">
+            <option value="@ReportStatus.Pending">En attente</option>
+            <option value="@ReportStatus.Accepted">Acceptés</option>
+            <option value="@ReportStatus.Rejected">Rejetés</option>
+        </select>
+    </div>
+
+    @if (_loading)
+    {
+        <p class="text-muted">Chargement…</p>
+    }
+    else if (_reports.Count == 0)
+    {
+        <p class="text-muted">Aucun signalement dans cette catégorie.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Espace</th>
+                        <th>Auteur</th>
+                        <th>Niveau</th>
+                        <th>Personnes</th>
+                        <th>Taux retenu</th>
+                        <th>Commentaire</th>
+                        @if (_status != ReportStatus.Pending)
+                        {
+                            <th>Motif</th>
+                        }
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var report in _reports)
+                    {
+                        <tr>
+                            <td>@report.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</td>
+                            <td>@SpaceName(report.SpaceId)</td>
+                            <td class="text-muted small">#@ShortId(report.UserId)</td>
+                            <td><span class="badge @UiLabels.LevelBadge(report.ReportedLevel)">@UiLabels.LevelLabel(report.ReportedLevel)</span></td>
+                            <td>@(report.ReportedCount?.ToString() ?? "—")</td>
+                            <td>@RetainedRate(report)</td>
+                            <td>@report.Comment</td>
+                            @if (_status != ReportStatus.Pending)
+                            {
+                                <td>@report.ReviewNote</td>
+                            }
+                            <td class="text-end text-nowrap">
+                                @if (report.Status == ReportStatus.Pending)
+                                {
+                                    <button class="btn btn-success btn-sm me-1" disabled="@_busy" @onclick="() => AcceptAsync(report)">Accepter</button>
+                                    <button class="btn btn-outline-danger btn-sm" disabled="@_busy" @onclick="() => StartReject(report)">Rejeter</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <p class="text-muted small">
+            Le taux retenu est calculé à partir du nombre de personnes quand il est indiqué ; sinon, on retient un taux représentatif du niveau choisi.
+        </p>
+    }
+
+    @if (_rejecting is not null)
+    {
+        <div class="card mt-3">
+            <div class="card-header">Rejeter le signalement : <strong>@SpaceName(_rejecting.SpaceId)</strong></div>
+            <div class="card-body">
+                <label class="form-label">Motif du rejet (obligatoire)</label>
+                <input class="form-control mb-3" maxlength="300" @bind="_note" @bind:event="oninput" />
+                <button class="btn btn-danger me-2" disabled="@_busy" @onclick="ConfirmRejectAsync">Confirmer le rejet</button>
+                <button class="btn btn-outline-secondary" @onclick="() => _rejecting = null">Annuler</button>
+            </div>
+        </div>
+    }
+</RequireLogin>
+
+@code {
+    private List<CrowdReportDto> _reports = [];
+    private Dictionary<string, SpaceDto> _spaces = new();
+    private ReportStatus _status = ReportStatus.Pending;
+
+    private CrowdReportDto? _rejecting;
+    private string _note = string.Empty;
+
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Api.IsSignedInAsync())
+            return;
+
+        try
+        {
+            var spaces = await Api.SearchSpacesAsync(new SpaceFilter { PageSize = 200 });
+            _spaces = spaces.ToDictionary(s => s.Id);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _reports = await Api.GetReportsAsync(new ReportFilter { Status = _status, PageSize = 100 });
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task AcceptAsync(CrowdReportDto report)
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Api.AcceptReportAsync(report.Id);
+            _message = $"Signalement accepté : l'affluence de « {SpaceName(report.SpaceId)} » est mise à jour.";
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartReject(CrowdReportDto report)
+    {
+        _rejecting = report;
+        _note = string.Empty;
+        _error = null;
+    }
+
+    private async Task ConfirmRejectAsync()
+    {
+        if (_rejecting is null) return;
+
+        if (string.IsNullOrWhiteSpace(_note))
+        {
+            _error = "Le motif est obligatoire pour rejeter un signalement.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Api.RejectReportAsync(_rejecting.Id, _note.Trim());
+            _message = "Signalement rejeté.";
+            _rejecting = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string SpaceName(string spaceId) =>
+        _spaces.TryGetValue(spaceId, out var space) ? space.Name : "Espace supprimé";
+
+    private static string ShortId(string id) => id.Length > 6 ? id[^6..] : id;
+
+    private string RetainedRate(CrowdReportDto report)
+    {
+        if (report.ReportedLevel == OccupancyLevel.Unknown || !_spaces.TryGetValue(report.SpaceId, out var space))
+            return "—";
+
+        var rate = report.ReportedCount is int count
+            ? OccupancyCalculator.FromCount(count, space.Capacity).Rate
+            : OccupancyCalculator.RateFromLevel(report.ReportedLevel);
+
+        return $"{rate:0.#} %";
+    }
+
+    private static string Describe(Exception ex) =>
+        ex is ApiException ? ex.Message : "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+}

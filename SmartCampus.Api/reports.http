@@ -1,0 +1,110 @@
+@host = https://localhost:7006
+
+### 1. Connexion administrateur
+# @name admin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin12345"
+}
+
+### 2. Connexion étudiant
+# @name student
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+### 3. Récupérer les espaces (le premier sert pour les tests)
+# @name spaces
+GET {{host}}/api/spaces
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 4. L'étudiant signale une forte affluence : 35 personnes dans une salle de 40
+# @name report
+POST {{host}}/api/reports
+Authorization: Bearer {{student.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "spaceId": "{{spaces.response.body.$[0].id}}",
+  "reportedLevel": "High",
+  "reportedCount": 35,
+  "comment": "Presque plus de places assises"
+}
+
+### 5. Un 2e signalement pour le même espace doit répondre 409
+POST {{host}}/api/reports
+Authorization: Bearer {{student.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "spaceId": "{{spaces.response.body.$[0].id}}",
+  "reportedLevel": "High"
+}
+
+### 6. Mes signalements (étudiant)
+GET {{host}}/api/reports/mine
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 7. Un étudiant ne peut pas voir la file de modération (403)
+GET {{host}}/api/reports?status=Pending
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 8. Le responsable (ici l'admin) voit les signalements en attente
+# @name pending
+GET {{host}}/api/reports?status=Pending
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 9. Accepter le premier signalement
+POST {{host}}/api/reports/{{pending.response.body.$[0].id}}/accept
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 10. L'occupation actuelle de l'espace (doit être High, environ 87,5 %)
+GET {{host}}/api/spaces/{{spaces.response.body.$[0].id}}/occupancy/current
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 11. Historique de l'espace
+GET {{host}}/api/spaces/{{spaces.response.body.$[0].id}}/occupancy/history
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 12. Nouveau signalement sans nombre (niveau seulement)
+# @name report2
+POST {{host}}/api/reports
+Authorization: Bearer {{student.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "spaceId": "{{spaces.response.body.$[0].id}}",
+  "reportedLevel": "Low"
+}
+
+### 13. Rejeter sans motif doit répondre 400
+POST {{host}}/api/reports/{{report2.response.body.$.id}}/reject
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{}
+
+### 14. Rejeter avec un motif
+POST {{host}}/api/reports/{{report2.response.body.$.id}}/reject
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "note": "Information incohérente avec les observations"
+}
+
+### 15. Mise à jour manuelle de l'occupation par le responsable : 12 personnes
+POST {{host}}/api/spaces/{{spaces.response.body.$[0].id}}/occupancy
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "occupancyCount": 12
+}

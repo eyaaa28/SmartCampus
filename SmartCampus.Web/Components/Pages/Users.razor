@@ -1,0 +1,167 @@
+@page "/admin/users"
+@inject ApiClient Api
+
+
+<PageTitle>Comptes</PageTitle>
+
+<RequireLogin Roles="Admin">
+    <h1 class="h3 mb-3">Gestion des comptes</h1>
+
+    @if (_message is not null)
+    {
+        <div class="alert alert-success alert-dismissible">
+            @_message
+            <button type="button" class="btn-close" @onclick="() => _message = null"></button>
+        </div>
+    }
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    @if (_loading)
+    {
+        <p class="text-muted">Chargement…</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>État</th><th>Inscrit le</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in _users)
+                    {
+                        var isMe = user.Id == _currentUserId;
+                        <tr>
+                            <td>@user.FullName @if (isMe) { <span class="badge text-bg-light border">vous</span> }</td>
+                            <td>@user.Email</td>
+                            <td>
+                                <select class="form-select form-select-sm w-auto"
+                                        value="@user.Role"
+                                        disabled="@(isMe || _busy)"
+                                        @onchange="e => ChangeRoleAsync(user, e)">
+                                    @foreach (var role in Enum.GetValues<Role>())
+                                    {
+                                        <option value="@role">@UiLabels.RoleLabel(role.ToString())</option>
+                                    }
+                                </select>
+                            </td>
+                            <td>
+                                <span class="badge @(user.IsActive ? "bg-success" : "bg-secondary")">@(user.IsActive ? "Actif" : "Désactivé")</span>
+                            </td>
+                            <td>@user.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                            <td class="text-end">
+                                @if (!isMe)
+                                {
+                                    <button class="btn btn-sm @(user.IsActive ? "btn-outline-danger" : "btn-outline-success")"
+                                            disabled="@_busy"
+                                            @onclick="() => ToggleActiveAsync(user)">
+                                        @(user.IsActive ? "Désactiver" : "Réactiver")
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <p class="text-muted small">
+            Un changement de rôle prend effet à la prochaine connexion de la personne. Vous ne pouvez pas modifier votre propre compte.
+        </p>
+    }
+</RequireLogin>
+
+@code {
+    private List<UserAdminDto> _users = [];
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    private string? _currentUserId;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Api.IsSignedInAsync())
+            return;
+
+        var state = await AuthState!;
+        _currentUserId = state.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+
+        try
+        {
+            _users = await Api.GetUsersAsync();
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ChangeRoleAsync(UserAdminDto user, ChangeEventArgs args)
+    {
+        if (!Enum.TryParse<Role>(args.Value?.ToString(), out var role))
+            return;
+
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Api.UpdateUserRoleAsync(user.Id, role);
+            _message = $"Le rôle de {user.FullName} est maintenant « {UiLabels.RoleLabel(role.ToString())} ».";
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task ToggleActiveAsync(UserAdminDto user)
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Api.SetUserActiveAsync(user.Id, !user.IsActive);
+            _message = user.IsActive
+                ? $"Le compte de {user.FullName} est désactivé."
+                : $"Le compte de {user.FullName} est réactivé.";
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await LoadAsync();
+    }
+
+    private static string Describe(Exception ex) =>
+        ex is ApiException ? ex.Message : "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+}

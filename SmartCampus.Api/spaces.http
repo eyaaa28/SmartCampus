@@ -1,0 +1,71 @@
+@host = https://localhost:7006
+
+### 1. Connexion administrateur
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin12345"
+}
+
+### 2. Créer un bâtiment
+# @name building
+POST {{host}}/api/buildings
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "name": "Bâtiment A",
+  "code": "BAT-A",
+  "location": "Campus nord",
+  "description": "Salles de cours et bibliothèque",
+  "isActive": true
+}
+
+### 3. Créer un espace
+# @name space
+POST {{host}}/api/spaces
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "buildingId": "{{building.response.body.$.id}}",
+  "name": "Salle A101",
+  "code": "A101",
+  "type": "Classroom",
+  "floor": 1,
+  "capacity": 40,
+  "equipment": ["Projecteur", "Tableau blanc"],
+  "status": "Open"
+}
+
+### 4. Lister les espaces
+GET {{host}}/api/spaces
+Authorization: Bearer {{login.response.body.$.token}}
+
+### 5. Filtrer : salles d'au moins 30 places
+GET {{host}}/api/spaces?type=Classroom&minCapacity=30
+Authorization: Bearer {{login.response.body.$.token}}
+
+### 6. Un étudiant ne peut pas créer de bâtiment (doit répondre 403)
+# @name studentLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+###
+POST {{host}}/api/buildings
+Authorization: Bearer {{studentLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "name": "Interdit",
+  "code": "NON",
+  "location": "Nulle part"
+}

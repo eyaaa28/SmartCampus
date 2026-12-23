@@ -1,0 +1,114 @@
+@host = https://localhost:7006
+
+### 1. Connexion administrateur
+# @name admin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin12345"
+}
+
+### 2. Connexion étudiant
+# @name student
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+### 3. Récupérer les espaces
+# @name spaces
+GET {{host}}/api/spaces
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 4. Recommandations de créneaux (minObservations=1 pour tester avec peu de données)
+GET {{host}}/api/spaces/{{spaces.response.body.$[0].id}}/recommendations?minObservations=1
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 5. Recommandations avec le seuil normal de 3 observations (probablement "insufficientData": true)
+GET {{host}}/api/spaces/{{spaces.response.body.$[0].id}}/recommendations
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 6. Statistiques d'occupation (responsable / admin)
+GET {{host}}/api/statistics/occupancy?days=7
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 7. Un étudiant ne peut pas voir les statistiques (403)
+GET {{host}}/api/statistics/occupancy
+Authorization: Bearer {{student.response.body.$.token}}
+
+### 8. Liste des utilisateurs (admin)
+GET {{host}}/api/users
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 9. Passer l'étudiant au rôle CampusManager
+PUT {{host}}/api/users/{{student.response.body.$.user.id}}/role
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "role": "CampusManager"
+}
+
+### 10. Reconnexion de l'étudiant : son nouveau jeton contient le nouveau rôle
+# @name student2
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+### 11. Avec le nouveau rôle, il peut voir les statistiques (200)
+GET {{host}}/api/statistics/occupancy
+Authorization: Bearer {{student2.response.body.$.token}}
+
+### 12. IMPORTANT : remettre l'étudiant au rôle Student
+PUT {{host}}/api/users/{{student.response.body.$.user.id}}/role
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "role": "Student"
+}
+
+### 13. L'administrateur ne peut pas changer son propre rôle (400)
+PUT {{host}}/api/users/{{admin.response.body.$.user.id}}/role
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "role": "Student"
+}
+
+### 14. Désactiver le compte étudiant
+PUT {{host}}/api/users/{{student.response.body.$.user.id}}/status
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "isActive": false
+}
+
+### 15. L'étudiant désactivé ne peut plus se connecter (403)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "Motdepasse1"
+}
+
+### 16. IMPORTANT : réactiver le compte étudiant
+PUT {{host}}/api/users/{{student.response.body.$.user.id}}/status
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "isActive": true
+}

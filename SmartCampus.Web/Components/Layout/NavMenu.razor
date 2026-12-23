@@ -1,0 +1,58 @@
+@inject SmartCampusAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<nav class="navbar navbar-expand navbar-dark bg-primary">
+    <div class="container">
+        <a class="navbar-brand" href="">SmartCampus</a>
+
+        <ul class="navbar-nav me-auto">
+            <AuthorizeView>
+                <Authorized>
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="spaces">Espaces</NavLink>
+                    </li>
+                    <li class="nav-item">
+                        <NavLink class="nav-link" href="my-reports">Mes signalements</NavLink>
+                    </li>
+                </Authorized>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="Admin,CampusManager">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="moderation">Modération</NavLink>
+                </li>
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="statistics">Statistiques</NavLink>
+                </li>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="Admin">
+                <li class="nav-item">
+                    <NavLink class="nav-link" href="admin/users">Comptes</NavLink>
+                </li>
+            </AuthorizeView>
+        </ul>
+
+        <AuthorizeView>
+            <Authorized>
+                <span class="navbar-text me-3">
+                    @context.User.Identity?.Name
+                    <small class="opacity-75">(@UiLabels.RoleLabel(context.User.FindFirst(ClaimTypes.Role)?.Value))</small>
+                </span>
+                <button class="btn btn-outline-light btn-sm" @onclick="LogoutAsync">Déconnexion</button>
+            </Authorized>
+            <NotAuthorized>
+                <a class="btn btn-outline-light btn-sm me-2" href="login">Connexion</a>
+                <a class="btn btn-light btn-sm" href="register">Inscription</a>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+</nav>
+
+@code {
+    private async Task LogoutAsync()
+    {
+        await Auth.SignOutAsync();
+        Nav.NavigateTo("login");
+    }
+}

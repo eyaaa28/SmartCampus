@@ -1,0 +1,147 @@
+@page "/statistics"
+@inject ApiClient Api
+
+<PageTitle>Statistiques</PageTitle>
+
+<RequireLogin Roles="Admin,CampusManager">
+    <h1 class="h3 mb-3">Statistiques d'occupation</h1>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    <div class="row g-2 mb-4">
+        <div class="col-auto">
+            <select class="form-select" @bind="_days" @bind:after="LoadAsync">
+                <option value="7">7 derniers jours</option>
+                <option value="14">14 derniers jours</option>
+                <option value="30">30 derniers jours</option>
+                <option value="90">90 derniers jours</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <select class="form-select" @bind="_buildingId" @bind:after="LoadAsync">
+                <option value="">Tous les bâtiments</option>
+                @foreach (var building in _buildings)
+                {
+                    <option value="@building.Id">@building.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <p class="text-muted">Chargement…</p>
+    }
+    else if (_stats is null || _stats.TotalObservations == 0)
+    {
+        <div class="alert alert-info">Aucune mesure validée sur cette période.</div>
+    }
+    else
+    {
+        <p class="text-muted">@_stats.TotalObservations mesure(s) validée(s) sur @_stats.PeriodDays jour(s).</p>
+
+        <h2 class="h5 mt-4">Par bâtiment</h2>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead><tr><th>Bâtiment</th><th>Mesures</th><th style="width: 40%">Taux moyen</th></tr></thead>
+                <tbody>
+                    @foreach (var building in _stats.Buildings)
+                    {
+                        <tr>
+                            <td>@building.BuildingName</td>
+                            <td>@building.Observations</td>
+                            <td><RateBar Rate="building.AverageRate" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <h2 class="h5 mt-4">Par espace (du plus au moins occupé)</h2>
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead><tr><th>Espace</th><th>Mesures</th><th>Taux max.</th><th style="width: 40%">Taux moyen</th></tr></thead>
+                <tbody>
+                    @foreach (var space in _stats.Spaces)
+                    {
+                        <tr>
+                            <td><a href="spaces/@space.SpaceId">@space.SpaceName</a> <span class="text-muted small">@space.SpaceCode</span></td>
+                            <td>@space.Observations</td>
+                            <td>@space.MaxRate.ToString("0.#") %</td>
+                            <td><RateBar Rate="space.AverageRate" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <h2 class="h5 mt-4">Par heure de la journée</h2>
+        <p class="text-muted small">Repérez les heures de pointe de tout le campus.</p>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Heure</th><th>Mesures</th><th style="width: 40%">Taux moyen</th></tr></thead>
+                <tbody>
+                    @foreach (var hour in _stats.Hours)
+                    {
+                        <tr>
+                            <td>@hour.Hour.ToString("00") h</td>
+                            <td>@hour.Observations</td>
+                            <td><RateBar Rate="hour.AverageRate" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</RequireLogin>
+
+@code {
+    private StatisticsDto? _stats;
+    private List<BuildingDto> _buildings = [];
+    private int _days = 7;
+    private string _buildingId = string.Empty;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Api.IsSignedInAsync())
+            return;
+
+        try
+        {
+            _buildings = await Api.GetBuildingsAsync(includeInactive: true);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _stats = await Api.GetStatisticsAsync(_days, string.IsNullOrEmpty(_buildingId) ? null : _buildingId);
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            _error = Describe(ex);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string Describe(Exception ex) =>
+        ex is ApiException ? ex.Message : "Impossible de joindre l'API. Vérifiez qu'elle est bien lancée.";
+}

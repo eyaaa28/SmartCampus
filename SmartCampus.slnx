@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="SmartCampus.Api/SmartCampus.Api.csproj" />
+  <Project Path="SmartCampus.Core/SmartCampus.Core.csproj" />
+  <Project Path="SmartCampus.Infrastructure/SmartCampus.Infrastructure.csproj" />
+  <Project Path="SmartCampus.Tests/SmartCampus.Tests.csproj" />
+  <Project Path="SmartCampus.Web/SmartCampus.Web.csproj" />
+</Solution>

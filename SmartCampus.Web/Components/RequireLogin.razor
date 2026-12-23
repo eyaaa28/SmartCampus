@@ -1,0 +1,25 @@
+<AuthorizeView Roles="@Roles">
+    <Authorized>
+        @ChildContent
+    </Authorized>
+    <NotAuthorized>
+        @if (context.User.Identity?.IsAuthenticated == true)
+        {
+            <div class="alert alert-warning">Vous n'avez pas accès à cette page.</div>
+        }
+        else
+        {
+            <RedirectToLogin />
+        }
+    </NotAuthorized>
+    <Authorizing>
+        <p class="text-muted">Chargement…</p>
+    </Authorizing>
+</AuthorizeView>
+
+@code {
+    /// <summary>Rôles autorisés, séparés par des virgules. Vide : tout utilisateur connecté.</summary>
+    [Parameter] public string? Roles { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

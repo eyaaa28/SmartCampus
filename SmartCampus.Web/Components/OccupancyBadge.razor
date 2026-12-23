@@ -1,0 +1,19 @@
+@if (Data is null)
+{
+    <span class="badge bg-secondary">…</span>
+}
+else
+{
+    <span class="badge @UiLabels.LevelBadge(Data.Level)">@UiLabels.LevelLabel(Data.Level)@RateText()</span>
+    @if (Data.ObservedAt is DateTime observedAt)
+    {
+        <div class="small text-muted">mesuré le @observedAt.ToLocalTime().ToString("dd/MM à HH:mm")</div>
+    }
+}
+
+@code {
+    [Parameter] public OccupancyDto? Data { get; set; }
+
+    private string RateText() =>
+        Data?.OccupancyRate is double rate ? $" · {rate:0.#} %" : "";
+}

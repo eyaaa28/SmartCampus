@@ -1,0 +1,29 @@
+@page "/"
+
+<PageTitle>SmartCampus</PageTitle>
+
+<div class="py-4">
+    <h1 class="display-6">SmartCampus</h1>
+    <p class="lead">Consultez l'affluence des salles, bibliothèques et espaces d'étude du campus, et aidez les autres étudiants en signalant l'occupation des lieux.</p>
+
+    <AuthorizeView>
+        <Authorized>
+            <p>Bonjour <strong>@context.User.Identity?.Name</strong>.</p>
+            <a class="btn btn-primary me-2" href="spaces">Voir les espaces</a>
+            <a class="btn btn-outline-primary me-2" href="my-reports">Mes signalements</a>
+        </Authorized>
+        <NotAuthorized>
+            <a class="btn btn-primary me-2" href="login">Se connecter</a>
+            <a class="btn btn-outline-primary" href="register">Créer un compte</a>
+        </NotAuthorized>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin,CampusManager">
+        <a class="btn btn-outline-secondary me-2" href="moderation">Modérer les signalements</a>
+        <a class="btn btn-outline-secondary me-2" href="statistics">Statistiques</a>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin">
+        <a class="btn btn-outline-secondary" href="admin/users">Gérer les comptes</a>
+    </AuthorizeView>
+</div>
